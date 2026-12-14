@@ -1,0 +1,15 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # gemini extra is installed only so its (offline, fake-client) test runs;
+      # the rule_only suite asserts the SDK is never imported on the default path.
+      - run: pip install -e ".[api,dev,gemini]"
+      - run: pytest -q
+      - run: python -m blackwatch demo --report "" && python -m blackwatch report --json /tmp/incidents.json && python -m blackwatch verify /tmp/incidents.json
