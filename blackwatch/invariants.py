@@ -134,7 +134,60 @@ def check(bundle: dict) -> list[dict]:
     dup = sorted({k for k in keys if keys.count(k) > 1})
     add("one_item_per_incident_action", not dup, str(dup))
 
-    # 7. links are evidence-backed
+    # 7. v0.2.1 EIP-7702 containment
+    lane_bad, scope_bad, par_bad, audit_bad = [], [], [], []
+    for i in incidents:
+        if i["playbook"] != "signer_abuse" or "delegation" not in i["stages"]:
+            continue
+        acts = per_inc.get(i["id"], {})
+        rev, pause = acts.get("revoke_delegation"), acts.get("pause_signing")
+        if not rev or not pause:
+            scope_bad.append(f"{i['id']}: delegation seen but revoke_delegation/pause_signing missing")
+            continue
+        pp = pause.get("params", {})
+        if pp.get("mode") != "freeze_outbound" or kb.REVOCATION_LANE not in pp.get("keep_open_lanes", []):
+            lane_bad.append(f"{i['id']}: pause_signing must freeze outbound and keep {kb.REVOCATION_LANE} open")
+        rp = rev.get("params", {})
+        missing_chains = set(i["blast_radius"].get("chains", [])) - set(rp.get("chains", []))
+        if (missing_chains or rp.get("delegate_target") != kb.ZERO_ADDRESS
+                or rp.get("gas_payer") != kb.REVOCATION_GAS_PAYER
+                or rp.get("post_check") != kb.REVOCATION_POST_CHECK):
+            scope_bad.append(f"{i['id']}: chains missing {sorted(missing_chains)} or wrong target/gas/post-check")
+        closure = _hard_closure(rev, by_id)
+        dsa = acts.get("disable_service_account")
+        if closure & {"restore_signer_policy", "disable_service_account"}:
+            par_bad.append(f"{i['id']}: revoke_delegation waits on {sorted(closure & {'restore_signer_policy', 'disable_service_account'})}")
+        if dsa and (dsa["priority"] != rev["priority"] or rev["id"] in dsa.get("depends_on", [])):
+            par_bad.append(f"{i['id']}: revoke_delegation not parallel with disable_service_account")
+        aud = acts.get("audit_revoke_token_allowances")
+        if not aud or rev["id"] not in aud.get("depends_on", []) or aud["priority"] <= rev["priority"]:
+            audit_bad.append(f"{i['id']}: audit_revoke_token_allowances missing or not after revoke_delegation")
+    add("signer_pause_keeps_revocation_lane", not lane_bad, "; ".join(lane_bad))
+    add("revocation_covers_all_chains_zero_target", not scope_bad, "; ".join(scope_bad))
+    add("revocation_parallel_never_policy_gated", not par_bad, "; ".join(par_bad))
+    add("allowance_audit_follows_revocation", not audit_bad, "; ".join(audit_bad))
+
+    # 8. EOL upgrade gated on segmentation (posture plans)
+    bad = []
+    for iid, acts in per_inc.items():
+        if "segment_host" in acts and "upgrade_runtime_branch" in acts:
+            if acts["segment_host"]["id"] not in acts["upgrade_runtime_branch"].get("depends_on", []):
+                bad.append(iid)
+    add("eol_upgrade_gated_on_segmentation", not bad, ", ".join(bad))
+
+    # 9. a host that ran an attacker shell is rebuilt, not patched in place
+    bad = []
+    for i in incidents:
+        shells = {f["facts"].get("host") for f in i["findings"] if f["stage"] == "webshell_execution"}
+        pp = per_inc.get(i["id"], {}).get("patch_php")
+        if shells and pp:
+            per_host = pp.get("params", {}).get("per_host", {})
+            for h in shells & set(pp["targets"]):
+                if per_host.get(h, {}).get("method") != "rebuild_from_clean_image":
+                    bad.append(f"{i['id']}: {h}")
+    add("active_shell_host_rebuilt_not_patched", not bad, ", ".join(bad))
+
+    # 10. links are evidence-backed
     bad = [f"{l['from_incident']}->{l['to_incident']}" for l in bundle.get("cross_incident", {}).get("links", [])
            if l["status"] == "confirmed" and not l.get("confirming_events")]
     add("confirmed_links_have_flow_evidence", not bad, ", ".join(bad))

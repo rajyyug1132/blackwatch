@@ -54,10 +54,11 @@ Then check these yourself. They need judgment, not code:
 
 Work through three levels of evidence, strongest first.
 
-1. **Confirmed movement:** for each `cross_incident.links[]` with `status: confirmed`, say:
-   > `<src>` (incident `<from>`) reached `<dst>` (incident `<to>`) on port(s) `<ports>` after compromise; events `<confirming_events>`.
-   - The target incident is no longer posture-only in practice.
-   - Recommend that a human escalates it and applies the source incident's containment to the destination host. Example: when `web-01 → legacy-erp` is confirmed, legacy-erp's `segment_host` becomes urgent and it should be treated as possibly compromised.
+1. **Confirmed lateral traffic:** for each `cross_incident.links[]` with `status: confirmed`, say:
+   > Flow `<confirming_events>` confirms lateral traffic from compromised `<src>` (incident `<from>`) to `<dst>` (incident `<to>`) on port(s) `<ports>`.
+   - A flow proves traffic, not a successful login. Call the destination **possibly compromised** and name the auth logs that would confirm access (SSH auth logs for port 22, for example).
+   - Use that exact framing everywhere in the brief: decisions, table and connections.
+   - Recommend that a human escalates it and applies the source incident's containment to the destination host. Example: when `web-01 → legacy-erp` is confirmed, legacy-erp's `segment_host` becomes urgent.
 2. **Shared indicators:** for each `cross_incident.shared_indicators[]`, name the indicator and the incidents.
    - An attacker IP in two playbooks suggests shared infrastructure or one operator. Phrase it as "consistent with", not "proves".
    - Suggest the containment that should be widened. For example, an IP blocked in one incident's plan should be blocked for the other incident's assets too.

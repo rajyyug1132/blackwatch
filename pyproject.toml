@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "blackwatch"
-version = "0.2.0"
+version = "0.2.1"
 description = "Deterministic Black October (Oct 2026) defense: detect, score, plan ordered containment, human-approved response; Tier-2 triage via a Claude skill"
 readme = "README.md"
 requires-python = ">=3.10"

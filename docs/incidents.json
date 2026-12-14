@@ -1,6 +1,6 @@
 {
   "schema": "blackwatch.bundle/v1",
-  "generated_at": "2026-12-14T17:04:06+00:00",
+  "generated_at": "2026-12-14T17:14:15+00:00",
   "mode": "rule_only",
   "summary": {
     "incidents": 5,
@@ -10,8 +10,8 @@
       "medium": 0,
       "low": 0
     },
-    "actions_total": 26,
-    "actions_ready": 16,
+    "actions_total": 27,
+    "actions_ready": 15,
     "actions_step1_pending": 13,
     "confirmed_links": 1,
     "shared_indicators": 1
@@ -1543,7 +1543,7 @@
       "targets": [
         "web-01"
       ],
-      "rationale": "Fixed releases are the only real fix (PHP advisory).",
+      "rationale": "Fixed releases are the only real fix. A host that ran an attacker shell is rebuilt from a clean image on the fixed release, never patched in place.",
       "risk": "medium",
       "reversible": false,
       "proposed_by": "rules",
@@ -1554,7 +1554,17 @@
         "act_dc2ef5b9"
       ],
       "recommended_after": [],
-      "params": {},
+      "params": {
+        "per_host": {
+          "web-01": {
+            "method": "rebuild_from_clean_image",
+            "min_version": "8.3.36"
+          }
+        },
+        "followup_cves": [
+          "CVE-2026-115560"
+        ]
+      },
       "status": "proposed",
       "approved_by": null,
       "result": null,
@@ -1994,23 +2004,25 @@
       "targets": [
         "legacy-erp"
       ],
-      "rationale": "Move off the EOL branch (patch_php cannot apply).",
+      "rationale": "Move off the EOL branch (patch_php cannot apply). Gated on segmentation so the migration never runs on a host still reachable from compromised neighbours.",
       "risk": "medium",
       "reversible": false,
       "proposed_by": "rules",
       "priority": 2,
       "tier": 2,
-      "depends_on": [],
-      "recommended_after": [
+      "depends_on": [
         "act_d7678662"
       ],
+      "recommended_after": [],
       "params": {},
       "status": "proposed",
       "approved_by": null,
       "result": null,
       "override": null,
-      "ready": true,
-      "blocked_by": []
+      "ready": false,
+      "blocked_by": [
+        "act_d7678662"
+      ]
     },
     {
       "id": "act_287d8960",
@@ -2050,7 +2062,7 @@
       "targets": [
         "hot-signer"
       ],
-      "rationale": "Trip the circuit breaker: no further signatures until contained.",
+      "rationale": "Freeze all outbound transfers now; keep only the isolated zero-address revocation lane open so the delegation can be cleared without reopening the signer.",
       "risk": "high",
       "reversible": true,
       "proposed_by": "rules",
@@ -2058,7 +2070,20 @@
       "tier": 1,
       "depends_on": [],
       "recommended_after": [],
-      "params": {},
+      "params": {
+        "mode": "freeze_outbound",
+        "keep_open_lanes": [
+          "eip7702_zero_addr_revocation"
+        ],
+        "lane_policy": {
+          "eip7702_zero_addr_revocation": {
+            "tx_type": "eip7702_authorization",
+            "delegate_must_equal": "0x0000000000000000000000000000000000000000",
+            "max_value_usd": 0,
+            "isolated": true
+          }
+        }
+      },
       "status": "proposed",
       "approved_by": null,
       "result": null,
@@ -2135,19 +2160,33 @@
       "targets": [
         "hot-signer"
       ],
-      "rationale": "Delegated code can be called without new signatures; revoke via a clean signing path immediately after the pause.",
+      "rationale": "Delegated code can be called without new signatures. Clear it on every chain (a chain_id 0 authorization is valid on all EIP-7702 chains), in parallel with disabling the service account; never wait on the allowlist restore.",
       "risk": "high",
       "reversible": false,
       "proposed_by": "rules",
       "priority": 2,
-      "tier": 2,
+      "tier": 1,
       "depends_on": [
         "act_cbbab42f"
       ],
       "recommended_after": [],
       "params": {
-        "delegates": [
+        "chains": [
+          "arb",
+          "base",
+          "bsc",
+          "eth",
+          "polygon"
+        ],
+        "delegate_target": "0x0000000000000000000000000000000000000000",
+        "gas_payer": "external_relayer",
+        "post_check": "eth_getCode == 0x",
+        "signing_lane": "eip7702_zero_addr_revocation",
+        "observed_delegates": [
           "0xdead00000000000000000000000000000000beef"
+        ],
+        "observed_on": [
+          "eth"
         ]
       },
       "status": "proposed",
@@ -2157,6 +2196,48 @@
       "ready": false,
       "blocked_by": [
         "act_cbbab42f"
+      ]
+    },
+    {
+      "id": "act_9191a873",
+      "incident_id": "inc_f2414d70",
+      "action": "audit_revoke_token_allowances",
+      "targets": [
+        "hot-signer"
+      ],
+      "rationale": "Approvals and permits granted while the wallet was delegated survive revocation.",
+      "risk": "medium",
+      "reversible": true,
+      "proposed_by": "rules",
+      "priority": 3,
+      "tier": 2,
+      "depends_on": [
+        "act_34e27b18"
+      ],
+      "recommended_after": [],
+      "params": {
+        "chains": [
+          "arb",
+          "base",
+          "bsc",
+          "eth",
+          "polygon"
+        ],
+        "scopes": [
+          "erc20_approve",
+          "erc20_permit",
+          "erc721_setApprovalForAll",
+          "erc1155_setApprovalForAll"
+        ],
+        "since": "2026-10-29T20:04:00+00:00"
+      },
+      "status": "proposed",
+      "approved_by": null,
+      "result": null,
+      "override": null,
+      "ready": false,
+      "blocked_by": [
+        "act_34e27b18"
       ]
     },
     {
@@ -2275,6 +2356,36 @@
       "name": "one_item_per_incident_action",
       "ok": true,
       "detail": "[]"
+    },
+    {
+      "name": "signer_pause_keeps_revocation_lane",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "revocation_covers_all_chains_zero_target",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "revocation_parallel_never_policy_gated",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "allowance_audit_follows_revocation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "eol_upgrade_gated_on_segmentation",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "active_shell_host_rebuilt_not_patched",
+      "ok": true,
+      "detail": ""
     },
     {
       "name": "confirmed_links_have_flow_evidence",

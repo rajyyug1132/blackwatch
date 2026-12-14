@@ -20,7 +20,7 @@ class ScanRequest(BaseModel):
 
 def create_app(bw: BlackWatch | None = None) -> FastAPI:
     bw = bw or BlackWatch()
-    app = FastAPI(title="BlackWatch", version="0.2.0",
+    app = FastAPI(title="BlackWatch", version="0.2.1",
                   description="Black October defense: deterministic detect, plan, human-approve.")
 
     @app.get("/health")

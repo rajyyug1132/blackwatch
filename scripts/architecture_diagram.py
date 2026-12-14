@@ -128,7 +128,7 @@ def lane(y, label, sub, col):
 
 
 # ---- header ---------------------------------------------------------------------
-text(80, 96, "FIG. 01  ·  SYSTEM ARCHITECTURE  ·  BLACKWATCH v0.2", MONO, 17, ORANGE, bold=True, spacing=2)
+text(80, 96, "FIG. 01  ·  SYSTEM ARCHITECTURE  ·  BLACKWATCH v0.2.1", MONO, 17, ORANGE, bold=True, spacing=2)
 text(80, 196, "DETERMINISTIC FIRST. JUDGMENT SECOND.", HEAD, 92, INK)
 text(82, 248, "Rules catch the Black October attack chains offline. A Claude skill triages the verified bundle.",
      SERIF, 27, INK2, italic=True)
@@ -141,8 +141,8 @@ rgb(CARD); c.rectangle(sx, sy, sw, sh); c.fill()
 rgb(ORANGE); c.set_line_width(3); c.rectangle(sx, sy, sw, sh); c.stroke()
 c.set_line_width(1.2); c.rectangle(sx + 8, sy + 8, sw - 16, sh - 16); c.stroke()
 text(sx + sw / 2, sy + 46, "PROOF  ·  pytest -q", MONO, 17, ORANGE, bold=True, anchor="c", spacing=2)
-for i, (k, v) in enumerate([("44/44", "pytest passing"), ("0", "LLM SDK imports in rule_only"),
-                            ("11/11", "bundle invariants")]):
+for i, (k, v) in enumerate([("61/61", "pytest passing"), ("0", "LLM SDK imports in rule_only"),
+                            ("17/17", "bundle invariants")]):
     yy = sy + 104 + i * 46
     text(sx + 150, yy, k, HEAD, 40, INK, anchor="r")
     text(sx + 170, yy - 6, v, MONO, 16, INK)
@@ -225,7 +225,7 @@ nw = W - 80 - nx
 rgb(CARD); c.rectangle(nx, cy, nw, chh); c.fill()
 rgb(INK); c.set_line_width(2); c.rectangle(nx, cy, nw, chh); c.stroke()
 text(nx + 20, cy + 36, "DEMO RUN", MONO, 17, ORANGE, bold=True, spacing=1.5)
-for i, (k, v) in enumerate([("26", "actions, batched (was 36)"), ("16", "ready at start"),
+for i, (k, v) in enumerate([("27", "actions, batched (was 36)"), ("15", "ready at start"),
                             ("1", "confirmed lateral link")]):
     yy = cy + 92 + i * 44
     text(nx + 84, yy, k, HEAD, 38, INK, anchor="r")

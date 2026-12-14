@@ -111,6 +111,7 @@ def _ot(inc: Incident, ctx: Context, assets: dict[str, Asset]) -> list[Step]:
 def _php(inc: Incident, ctx: Context, assets: dict[str, Asset]) -> list[Step]:
     st = set(inc.stages)
     status = {f.facts["host"]: f.facts.get("php_status") for f in inc.findings if f.stage == "patch_gap"}
+    status_ver = {f.facts["host"]: f.facts.get("version") for f in inc.findings if f.stage == "patch_gap"}
     patchable = sorted(h for h, s in status.items() if s == "vulnerable")
     eol = sorted(h for h, s in status.items() if s == "eol")
     active_hosts = sorted(set(_facts(inc, "webshell_execution", "host") + _facts(inc, "exploit_attempts", "host")))
@@ -131,8 +132,16 @@ def _php(inc: Incident, ctx: Context, assets: dict[str, Asset]) -> list[Step]:
             steps.append(Step("rotate_app_secrets", active_hosts, 2,
                               "Secrets readable by the worker are burned; rotate after containment.", depends_on=gate))
         if patchable:
-            steps.append(Step("patch_php", patchable, 2, "Fixed releases are the only real fix (PHP advisory).",
-                              depends_on=gate))
+            shell_hosts = set(_facts(inc, "webshell_execution", "host"))
+            steps.append(Step("patch_php", patchable, 2,
+                              "Fixed releases are the only real fix. A host that ran an attacker shell is rebuilt "
+                              "from a clean image on the fixed release, never patched in place.",
+                              depends_on=gate,
+                              params={"per_host": {h: {"method": "rebuild_from_clean_image" if h in shell_hosts
+                                                       else "in_place_upgrade",
+                                                       "min_version": _php_fix(status_ver.get(h))}
+                                                   for h in patchable},
+                                      "followup_cves": [kb.PHP_FOLLOWUP_CVE]}))
         if eol:
             steps.append(Step("upgrade_runtime_branch", eol, 2, "EOL branch has no upstream fix.", depends_on=gate))
         return steps
@@ -140,8 +149,9 @@ def _php(inc: Incident, ctx: Context, assets: dict[str, Asset]) -> list[Step]:
     if eol:
         steps += [Step("segment_host", eol, 1, "EOL PHP has no upstream fix: cut internal paths to it."),
                   Step("waf_virtual_patch", eol + patchable, 1, "Virtual patch while the runtime is migrated."),
-                  Step("upgrade_runtime_branch", eol, 2, "Move off the EOL branch (patch_php cannot apply).",
-                       recommended_after=["segment_host"])]
+                  Step("upgrade_runtime_branch", eol, 2, "Move off the EOL branch (patch_php cannot apply). "
+                       "Gated on segmentation so the migration never runs on a host still reachable from "
+                       "compromised neighbours.", depends_on=["segment_host"])]
     if patchable:
         steps += [Step("waf_virtual_patch", patchable, 1, "Virtual patch until the upgrade lands."),
                   Step("patch_php", patchable, 2, "Upgrade to the fixed release for this branch.")]
@@ -153,7 +163,19 @@ def _signer(inc: Incident, ctx: Context, assets: dict[str, Asset]) -> list[Step]
     signers = _kind(inc, assets, "signing_service")
     service_accts = sorted(set(_facts(inc, "policy_tamper", "actor") + _facts(inc, "delegation", "actor")
                                + _facts(inc, "drain_burst", "actors") + _facts(inc, "unlisted_destination", "actor")))
-    steps = [Step("pause_signing", signers, 1, "Trip the circuit breaker: no further signatures until contained.")]
+    delegated = "delegation" in st
+    chains = inc.blast_radius.get("chains", [])
+    pause_params = {"mode": "freeze_outbound",
+                    "keep_open_lanes": [kb.REVOCATION_LANE] if delegated else []}
+    if delegated:
+        pause_params["lane_policy"] = {kb.REVOCATION_LANE: {
+            "tx_type": "eip7702_authorization", "delegate_must_equal": kb.ZERO_ADDRESS,
+            "max_value_usd": 0, "isolated": True}}
+    steps = [Step("pause_signing", signers, 1,
+                  "Freeze all outbound transfers now"
+                  + ("; keep only the isolated zero-address revocation lane open so the delegation can be "
+                     "cleared without reopening the signer." if delegated else "."),
+                  params=pause_params)]
     dests = sorted(set(_facts(inc, "drain_burst", "dest_addresses") + _facts(inc, "unlisted_destination", "dest")))
     if dests:
         steps.append(Step("notify_issuers_for_freeze", dests, 1,
@@ -167,14 +189,33 @@ def _signer(inc: Incident, ctx: Context, assets: dict[str, Asset]) -> list[Step]
                           depends_on=["pause_signing"],
                           params={"policy_ids": _facts(inc, "policy_tamper", "policy_id"),
                                   "restore": "last_known_good", "assert": SIGNER_REQUIRED_POLICY}))
-    if "delegation" in st:
-        steps.append(Step("revoke_delegation", signers, 2,
-                          "Delegated code can be called without new signatures; revoke via a clean signing path "
-                          "immediately after the pause.", depends_on=["pause_signing"],
-                          params={"delegates": _facts(inc, "delegation", "delegate")}))
+    if delegated:
+        first_delegation = min((f.ts for f in inc.findings if f.stage == "delegation"), default=inc.first_seen)
+        steps.append(Step("revoke_delegation", signers, 1,
+                          "Delegated code can be called without new signatures. Clear it on every chain "
+                          "(a chain_id 0 authorization is valid on all EIP-7702 chains), in parallel with "
+                          "disabling the service account; never wait on the allowlist restore.",
+                          depends_on=["pause_signing"],
+                          params={"chains": chains, "delegate_target": kb.ZERO_ADDRESS,
+                                  "gas_payer": kb.REVOCATION_GAS_PAYER, "post_check": kb.REVOCATION_POST_CHECK,
+                                  "signing_lane": kb.REVOCATION_LANE,
+                                  "observed_delegates": _facts(inc, "delegation", "delegate"),
+                                  "observed_on": _facts(inc, "delegation", "chain")}))
+        steps.append(Step("audit_revoke_token_allowances", signers, 2,
+                          "Approvals and permits granted while the wallet was delegated survive revocation.",
+                          depends_on=["revoke_delegation"],
+                          params={"chains": chains, "scopes": kb.ALLOWANCE_SCOPES,
+                                  "since": first_delegation.isoformat()}))
     steps.append(Step("rotate_signer_credentials", signers, 2, "Rotate signer credentials and approval keys.",
                       depends_on=["pause_signing"] + (["disable_service_account"] if service_accts else [])))
     return steps
+
+
+def _php_fix(version: str | None) -> str | None:
+    import re
+    m = re.match(r"(\d+)\.(\d+)", version or "")
+    fixed = kb.PHP_FIXED.get(f"{m.group(1)}.{m.group(2)}") if m else None
+    return ".".join(map(str, fixed)) if fixed else None
 
 
 BUILDERS = {"identity_saas_exfil": _identity, "ot_cold_chain": _ot, "php2shell": _php, "signer_abuse": _signer}

@@ -223,7 +223,7 @@ def test_fix6_fleet_batching_cuts_queue(scanned):
     assert a["set_controller_local_only"]["targets"] == [f"ctl-{n:02d}" for n in range(1, 7)]
     keys = [(x["incident_id"], x["action"]) for x in b["actions"]]
     assert len(keys) == len(set(keys))
-    assert len(b["actions"]) <= 26 < 36
+    assert len(b["actions"]) <= 27 < 36
 
 
 def test_fix6_credential_reset_puts_default_creds_first(scanned):
@@ -238,7 +238,7 @@ def test_invariants_all_pass_on_demo(scanned):
     _, b = scanned
     failed = [x for x in b["invariants"] if not x["ok"]]
     assert not failed, failed
-    assert len(b["invariants"]) >= 11
+    assert len(b["invariants"]) >= 17
 
 
 @pytest.mark.parametrize("mutation,expected_fail", [

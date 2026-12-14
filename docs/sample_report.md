@@ -1,7 +1,7 @@
 # BlackWatch incident report
-_Generated 2026-12-14T17:04:06+00:00 · mode `rule_only`_
+_Generated 2026-12-14T17:14:15+00:00 · mode `rule_only`_
 
-**5 incidents** (4 critical). **26 actions** queued, 16 ready now, 13 step-1 pending. Invariants 11/11 pass.
+**5 incidents** (4 critical). **27 actions** queued, 15 ready now, 13 step-1 pending. Invariants 17/17 pass.
 
 | Sev | Incident | Level | Corroboration | Coverage | Verdict | Window |
 |---|---|---|---|---|---|---|
@@ -55,6 +55,7 @@ _Generated 2026-12-14T17:04:06+00:00 · mode `rule_only`_
 | 2 | `act_eb49882a` | disable_service_account | svc-ci-deployer | pause_signing | - | proposed |
 | 2 | `act_d8629029` | restore_signer_policy | hot-signer | pause_signing | - | proposed |
 | 2 | `act_34e27b18` | revoke_delegation | hot-signer | pause_signing | - | proposed |
+| 3 | `act_9191a873` | audit_revoke_token_allowances | hot-signer | revoke_delegation | - | proposed |
 | 3 | `act_038791f3` | rotate_signer_credentials | hot-signer | pause_signing, disable_service_account | - | proposed |
 
 ## 🔴 OT controller tampering (cold chain): Coordinated OT tampering across 6 sites
@@ -80,7 +81,7 @@ _Generated 2026-12-14T17:04:06+00:00 · mode `rule_only`_
 |---|---|---|---|---|---|---|
 | 1 | `act_d7678662` | segment_host | legacy-erp | - | - | proposed · ready |
 | 1 | `act_2f696913` | waf_virtual_patch | legacy-erp | - | - | proposed · ready |
-| 2 | `act_a7f79b0e` | upgrade_runtime_branch | legacy-erp | - | segment_host | proposed · ready |
+| 2 | `act_a7f79b0e` | upgrade_runtime_branch | legacy-erp | segment_host | - | proposed |
 
 ## Invariants
 
@@ -94,4 +95,10 @@ _Generated 2026-12-14T17:04:06+00:00 · mode `rule_only`_
 - ✅ eol_runtime_not_patched_in_place
 - ✅ blast_radius_is_full_union
 - ✅ one_item_per_incident_action
+- ✅ signer_pause_keeps_revocation_lane
+- ✅ revocation_covers_all_chains_zero_target
+- ✅ revocation_parallel_never_policy_gated
+- ✅ allowance_audit_follows_revocation
+- ✅ eol_upgrade_gated_on_segmentation
+- ✅ active_shell_host_rebuilt_not_patched
 - ✅ confirmed_links_have_flow_evidence

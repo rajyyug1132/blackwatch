@@ -4,9 +4,9 @@
 
 **Proof:**
 
-- `pytest -q` → **44 passed**.
+- `pytest -q` → **61 passed**.
 - **0 LLM SDK imports** in `rule_only`. A subprocess test runs a full scan with `GEMINI_API_KEY` set and asserts `google.genai` never loads.
-- **11/11** bundle invariants pass via `blackwatch verify`.
+- **17/17** bundle invariants pass via `blackwatch verify`.
 
 A defense agent for the attacks of **Black October** (October 2026). It costs nothing extra to run.
 
@@ -19,7 +19,7 @@ A defense agent for the attacks of **Black October** (October 2026). It costs no
 |---|---|---|
 | Produced by | `blackwatch demo` + `blackwatch report` | the `blackwatch-triage` skill, reading only the Pass 0 bundle |
 | Files | [`docs/incidents.json`](docs/incidents.json) · [`docs/dashboard.html`](docs/dashboard.html) · [`docs/sample_report.md`](docs/sample_report.md) | [`docs/executive-brief.md`](docs/executive-brief.md) |
-| What it adds | detection, banded scores, typed blast radius, 26 ordered actions, 11/11 invariants, 1 confirmed flow link, 1 shared IP | escalates `legacy-erp` from weakness-only to compromised, widens the shared-IP block to identity sign-in, raises 2 labeled hypotheses, flags that store controllers wait until step 2, and turns the 13 step-1 approvals into decisions by role |
+| What it adds | detection, banded scores, typed blast radius, 27 ordered actions, 17/17 invariants, 1 confirmed flow link, 1 shared IP | flags `legacy-erp` as possibly compromised (lateral SSH traffic confirmed, login pending auth logs), widens the shared-IP block to identity sign-in, raises 2 labeled hypotheses, flags that store controllers wait until step 2, and turns the 13 step-1 approvals into decisions by role |
 | LLM calls | none | your Claude plan (no paid API key) |
 
 ## The four attack chains
@@ -75,11 +75,12 @@ The required sequences are:
 
 | Playbook | Sequence |
 |---|---|
-| `signer_abuse` | `pause_signing` (plus `notify_issuers_for_freeze`, which has no dependency) → `disable_service_account`, `restore_signer_policy` (`allowlist_enforced=true`), `revoke_delegation` → `rotate_signer_credentials` |
-| `php2shell` (active) | `isolate_host`, `block_ip`, `waf_virtual_patch` (run in parallel) → `rotate_app_secrets`, `patch_php`, or `upgrade_runtime_branch` if the branch is end-of-life |
+| `signer_abuse` | `pause_signing` (freeze outbound, keep only the isolated `eip7702_zero_addr_revocation` lane open) plus `notify_issuers_for_freeze` (no dependency) → in parallel: `disable_service_account`, `revoke_delegation` (zero-address authorization on every chain in the blast radius, external relayer pays gas, post-check `eth_getCode == 0x`; never waits on the policy restore), `restore_signer_policy` (`allowlist_enforced=true`) → `audit_revoke_token_allowances` (after revocation), `rotate_signer_credentials` |
+| `php2shell` (active) | `isolate_host`, `block_ip`, `waf_virtual_patch` (run in parallel) → `rotate_app_secrets`, `patch_php` (a host that ran a shell is rebuilt from a clean image, never patched in place), or `upgrade_runtime_branch` if the branch is end-of-life |
+| `php2shell` (EOL, weakness only) | `segment_host`, `waf_virtual_patch` → `upgrade_runtime_branch` (hard-gated on segmentation) |
 | `ot_cold_chain` | `block_ip` → `restore_safe_setpoints` (cancel the continuous defrost, set -18 °C) → `set_controller_local_only` → `dispatch_site_staff` and `quarantine_stock` (advisory order) → `reset_controller_credentials` (default-password controllers first) |
 
-Identical actions across many assets are batched into one approval item. The demo queue is 26 items, down from 36, and 16 have no blockers at the start.
+Identical actions across many assets are batched into one approval item. The demo queue is 27 items, down from 36, and 15 have no blockers at the start.
 
 ## Quickstart
 
@@ -123,6 +124,12 @@ These are checked on every bundle, by `blackwatch verify` and by the test suite:
 - End-of-life runtimes are never `patch_php`ed in place.
 - The blast radius is a full union, never truncated.
 - There is one approval item per incident and action.
+- The signer freeze keeps the isolated EIP-7702 revocation lane open.
+- Revocation covers every chain in the blast radius with a zero-address target, an external gas payer and an `eth_getCode == 0x` post-check.
+- Revocation runs in parallel with disabling the service account and never waits on the policy restore.
+- The token-allowance audit follows revocation.
+- An end-of-life runtime upgrade is gated on segmentation.
+- A host that ran an attacker shell is rebuilt, not patched in place.
 - Confirmed links have flow evidence behind them.
 
 ## Plug in real data
@@ -145,6 +152,7 @@ For real response, subclass `actions.Adapter`. The adapters that ship with it on
 `pytest -q` covers:
 
 - each of the six fixes;
+- the v0.2.1 EIP-7702 patch: the open revocation lane, 5-chain zero-address revocation running in parallel with the account disable, the step-3 allowance audit, revoke executing right after the freeze, the EOL upgrade gate, and rebuild-not-patch for shell hosts;
 - exact containment sequences, including that execution is blocked until hard dependencies run, soft ordering never blocks, and overrides need a named human and a reason;
 - each invariant catching a deliberately planted regression;
 - confirmed versus baseline-only links (removing the 13:15 flow means no confirmed link);

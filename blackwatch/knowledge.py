@@ -151,9 +151,11 @@ DEFAULT_SAFE_SETPOINTS = {"freezer": -18.0}
 # ---------------------------------------------------------------------------
 REQUIRED_ORDER: dict[str, list[tuple[str, str]]] = {
     "signer_abuse": [("pause_signing", "rotate_signer_credentials"), ("pause_signing", "revoke_delegation"),
-                     ("pause_signing", "disable_service_account"), ("pause_signing", "restore_signer_policy")],
+                     ("pause_signing", "disable_service_account"), ("pause_signing", "restore_signer_policy"),
+                     ("revoke_delegation", "audit_revoke_token_allowances")],
     "php2shell": [("isolate_host", "rotate_app_secrets"), ("isolate_host", "patch_php"),
-                  ("block_ip", "rotate_app_secrets"), ("block_ip", "patch_php")],
+                  ("block_ip", "rotate_app_secrets"), ("block_ip", "patch_php"),
+                  ("segment_host", "upgrade_runtime_branch")],
     "ot_cold_chain": [("block_ip", "restore_safe_setpoints"),
                       ("restore_safe_setpoints", "set_controller_local_only"),
                       ("set_controller_local_only", "reset_controller_credentials")],
@@ -165,3 +167,16 @@ SOFT_ORDER: dict[str, list[tuple[str, str]]] = {
 }
 # Actions that must never be hard-blocked: people, food safety and fund freezes can't wait on IT.
 NEVER_HARD_BLOCKED = {"dispatch_site_staff", "quarantine_stock", "notify_issuers_for_freeze", "notify_dpo"}
+
+
+# ---------------------------------------------------------------------------
+# v0.2.1 EIP-7702 containment
+# Per EIP-7702, an authorization to the zero address clears the account's code,
+# and an authorization signed with chain_id 0 is valid on every chain that
+# implements EIP-7702, so revocation is issued per chain the wallet operates on.
+# ---------------------------------------------------------------------------
+ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
+REVOCATION_LANE = "eip7702_zero_addr_revocation"
+REVOCATION_POST_CHECK = "eth_getCode == 0x"
+REVOCATION_GAS_PAYER = "external_relayer"
+ALLOWANCE_SCOPES = ["erc20_approve", "erc20_permit", "erc721_setApprovalForAll", "erc1155_setApprovalForAll"]
