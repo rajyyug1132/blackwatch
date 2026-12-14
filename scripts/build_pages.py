@@ -75,8 +75,9 @@ def main() -> None:
         f'<b>{sum(x["ok"] for x in inv)}/{len(inv)}</b> · bundle generated {escape(b["generated_at"])} · mode '
         f'<code>{escape(b["mode"])}</code></p>'
         '<h2>Architecture</h2><img src="architecture.png" alt="BlackWatch architecture diagram">'
-        "<footer>Static site, zero JavaScript, no third-party requests. Rebuild with "
-        "<code>python scripts/build_pages.py</code>.</footer>"
+        '<footer>Static site, zero JavaScript, no third-party requests. Source: '
+        '<a href="https://github.com/rajyyug1132/blackwatch">github.com/rajyyug1132/blackwatch</a>. '
+        "Rebuild with <code>python scripts/build_pages.py</code>.</footer>"
     )
     (DOCS / "index.html").write_text(page("BlackWatch: Black October defense", body))
     (DOCS / ".nojekyll").write_text("")

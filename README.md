@@ -1,5 +1,9 @@
 # BlackWatch
 
+[![tests](https://github.com/rajyyug1132/blackwatch/actions/workflows/tests.yml/badge.svg)](https://github.com/rajyyug1132/blackwatch/actions/workflows/tests.yml)
+
+**Live:** [SOC dashboard](https://rajyyug1132.github.io/blackwatch/dashboard.html) · [executive brief (Pass 1)](https://rajyyug1132.github.io/blackwatch/executive-brief.html) · [bundle JSON (Pass 0)](https://rajyyug1132.github.io/blackwatch/incidents.json) · [site](https://rajyyug1132.github.io/blackwatch/)
+
 ![BlackWatch architecture: Pass 0 deterministic CLI, Pass 1 Cowork skill, human gate](docs/architecture.png)
 
 **Proof:**
